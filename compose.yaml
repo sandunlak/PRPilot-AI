@@ -1,0 +1,94 @@
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
+      POSTGRES_DB: ${POSTGRES_DB:-prpilot_db}
+    volumes:
+      - prpilot_postgres_data:/var/lib/postgresql/data
+    networks:
+      - database_internal
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:-prpilot_db}
+      DB_USER: ${POSTGRES_USER:-prpilot}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend_backend_internal
+      - database_internal
+      - backend_egress
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - from urllib.request import urlopen; urlopen("http://127.0.0.1:8000/health", timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - frontend_backend_internal
+      - frontend_host
+
+networks:
+  frontend_backend_internal:
+    name: prpilot_frontend_backend_internal
+    driver: bridge
+    internal: true
+
+  database_internal:
+    name: prpilot_database_internal
+    driver: bridge
+    internal: true
+
+  backend_egress:
+    name: prpilot_backend_egress
+    driver: bridge
+
+  frontend_host:
+    name: prpilot_frontend_host
+    driver: bridge
+
+volumes:
+  prpilot_postgres_data:
+    name: prpilot_postgres_data
+    external: true
