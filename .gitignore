@@ -22,3 +22,8 @@ venv/
 
 # Logs
 *.log
+.aider*
+
+# Local database backups
+/backups/
+backend/bandit_report.json
