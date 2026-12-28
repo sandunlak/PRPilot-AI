@@ -3,7 +3,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from database import get_db
+from database import get_db, Base, engine
 
 from models import (
     PullRequest,
@@ -37,6 +37,13 @@ from review_service import (
     save_ai_review_findings,
     save_security_findings
 )
+
+
+# ==========================================
+# Initialize Database Tables
+# ==========================================
+
+Base.metadata.create_all(bind=engine)
 
 
 # ==========================================
@@ -93,27 +100,22 @@ def dashboard(
     db: Session = Depends(get_db)
 ):
 
-    # Total Pull Requests
     total_pull_requests = db.query(
         PullRequest
     ).count()
 
-    # Total Analyzed Pull Requests
     analyzed_pull_requests = db.query(
         Review.pull_request_id
     ).distinct().count()
 
-    # Total AI Findings
     total_ai_findings = db.query(
         AIReviewFinding
     ).count()
 
-    # Total Bandit Security Findings
     total_security_findings = db.query(
         SecurityFinding
     ).count()
 
-    # AI Findings by Severity
     high_ai_findings = db.query(
         AIReviewFinding
     ).filter(
@@ -132,7 +134,6 @@ def dashboard(
         AIReviewFinding.severity == "Low"
     ).count()
 
-    # Bandit Findings by Severity
     high_security_findings = db.query(
         SecurityFinding
     ).filter(
@@ -151,7 +152,6 @@ def dashboard(
         SecurityFinding.severity == "LOW"
     ).count()
 
-    # Combined Severity Statistics
     total_high_findings = (
         high_ai_findings + high_security_findings
     )
@@ -195,7 +195,6 @@ def dashboard(
             "low": low_security_findings
         },
 
-        # Placeholder until CI/CD integration
         "failed_builds": 0,
 
         "status": "operational"
@@ -211,12 +210,9 @@ def get_recent_pull_requests(
     db: Session = Depends(get_db)
 ):
 
-    # Retrieve latest 5 Pull Requests
     pull_requests = (
         db.query(PullRequest)
-        .order_by(
-            PullRequest.created_at.desc()
-        )
+        .order_by(PullRequest.created_at.desc())
         .limit(5)
         .all()
     )
@@ -256,7 +252,6 @@ def get_pull_request_details(
     db: Session = Depends(get_db)
 ):
 
-    # Step 1: Find Pull Request
     pull_request = db.query(PullRequest).filter(
         PullRequest.pr_number == pull_number,
         PullRequest.repository == "sandunlak/PRPilot-AI"
@@ -268,7 +263,6 @@ def get_pull_request_details(
             detail="Pull Request not found"
         )
 
-    # Step 2: Get Review History
     reviews = db.query(Review).filter(
         Review.pull_request_id == pull_request.id
     ).order_by(
@@ -277,7 +271,6 @@ def get_pull_request_details(
 
     review_history = []
 
-    # Step 3: Get AI Findings for Each Review
     for review in reviews:
 
         findings = db.query(AIReviewFinding).filter(
@@ -309,20 +302,17 @@ def get_pull_request_details(
             ]
         })
 
-    # Step 4: Get Bandit Security Findings
     security_findings = db.query(
         SecurityFinding
     ).filter(
         SecurityFinding.pull_request_id == pull_request.id
     ).all()
 
-    # Step 5: Get Latest Review
     latest_review = (
         review_history[0]
         if review_history else None
     )
 
-    # Step 6: Return Complete PR Details
     return {
         "status": "success",
 
@@ -466,7 +456,6 @@ def review_github_pull_request(
     owner = "sandunlak"
     repo = "PRPilot-AI"
 
-    # Step 1: Save GitHub Pull Request details
     pull_request = save_pull_request(
         db=db,
         owner=owner,
@@ -474,24 +463,20 @@ def review_github_pull_request(
         pull_number=pull_number
     )
 
-    # Step 2: Get Pull Request Files
     files = get_clean_pull_request_files(
         owner=owner,
         repo=repo,
         pull_number=pull_number
     )
 
-    # Step 3: Perform AI Code Review
     ai_review = review_pull_request(files)
 
-    # Step 4: Perform Bandit Security Scan
     security_results = scan_github_pull_request(
         owner=owner,
         repo=repo,
         pull_number=pull_number
     )
 
-    # Step 5: Save AI Review Summary
     saved_review = save_ai_review(
         db=db,
         pull_request_id=pull_request.id,
@@ -499,21 +484,18 @@ def review_github_pull_request(
         model=MODEL_NAME
     )
 
-    # Step 6: Save Individual AI Findings
     saved_ai_findings = save_ai_review_findings(
         db=db,
         review_id=saved_review.id,
         ai_review=ai_review
     )
 
-    # Step 7: Save Bandit Security Findings
     saved_findings = save_security_findings(
         db=db,
         pull_request_id=pull_request.id,
         security_results=security_results
     )
 
-    # Step 8: Return Combined Results
     return {
         "repository": f"{owner}/{repo}",
         "pull_request_number": pull_number,
