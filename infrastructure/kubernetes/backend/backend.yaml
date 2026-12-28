@@ -18,12 +18,13 @@ spec:
         - name: backend
           image: prpilot-ai-backend:latest
           imagePullPolicy: IfNotPresent
+
           ports:
             - name: http
               containerPort: 8000
               protocol: TCP
 
-          # Check whether the backend can receive traffic
+          # Backend readiness check
           readinessProbe:
             httpGet:
               path: /health
@@ -33,7 +34,7 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # Restart the container if the backend becomes unhealthy
+          # Backend liveness check
           livenessProbe:
             httpGet:
               path: /health
@@ -42,6 +43,15 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
+
+          # Container resource allocation
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
 
           env:
             - name: DB_HOST
@@ -59,6 +69,7 @@ spec:
                 secretKeyRef:
                   name: prpilot-backend-secrets
                   key: GROQ_API_KEY
+
 ---
 apiVersion: v1
 kind: Service
